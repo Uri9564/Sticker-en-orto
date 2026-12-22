@@ -28,6 +28,7 @@ public class Main extends Activity {
     if(pending!=null)pending.onReceiveValue(null);
     pending=cb;
     Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+    pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
     pick.putExtra(Intent.EXTRA_MIME_TYPES,Arrays.asList(p.getAcceptTypes()).contains("audio/*")?new String[]{"audio/*","application/ogg"}:new String[]{"image/*","video/*"});
     startActivityForResult(pick,1);return true;
    }
@@ -45,9 +46,18 @@ public class Main extends Activity {
       try(Scanner s=new Scanner(connect("https://api.fxtwitter.com/i/status/"+id).getInputStream(),"UTF-8")){
        m=new JSONObject(s.useDelimiter("\\A").next()).getJSONObject("tweet").getJSONObject("media");
       }
-      JSONArray list=m.optJSONArray("videos");
-      if(list==null||list.length()==0)list=m.getJSONArray("photos");
-      String url=list.getJSONObject(0).getString("url");
+      JSONArray list=m.optJSONArray("all");
+      if(list==null||list.length()==0){
+       list=new JSONArray();
+       for(String group:new String[]{"videos","photos"}){
+        JSONArray items=m.optJSONArray(group);
+        if(items!=null)for(int i=0;i<items.length();i++)list.put(items.get(i));
+       }
+      }
+      return new WebResourceResponse("application/json","UTF-8",new ByteArrayInputStream(list.toString().getBytes("UTF-8")));
+     }
+     if("stickerito.invalid".equals(u.getHost())&&"/asset".equals(u.getPath())){
+      String url=u.getQueryParameter("url");
       if(!url.startsWith("https://video.twimg.com/")&&!url.startsWith("https://pbs.twimg.com/"))throw new IOException();
       HttpURLConnection h=connect(url);
       String mime=h.getContentType();
@@ -69,26 +79,39 @@ public class Main extends Activity {
  protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   if(request==1&&pending!=null){
-   pending.onReceiveValue(result==RESULT_OK&&data!=null&&data.getData()!=null?new Uri[]{data.getData()}:null);pending=null;
+   ArrayList<Uri> picked=new ArrayList<>();
+   if(result==RESULT_OK&&data!=null){
+    ClipData clips=data.getClipData();
+    if(clips!=null){
+     for(int i=0;i<clips.getItemCount();i++)picked.add(clips.getItemAt(i).getUri());
+    }else if(data.getData()!=null)picked.add(data.getData());
+   }
+   picked.removeIf(item->item==null||!"content".equals(item.getScheme()));
+   pending.onReceiveValue(picked.isEmpty()?null:picked.toArray(new Uri[0]));pending=null;
   }
   if(request==2&&result!=RESULT_OK)toast("No se agregó el paquete. Podés volver a intentarlo.");
  }
  void toast(String msg){runOnUiThread(()->Toast.makeText(this,msg,Toast.LENGTH_LONG).show());}
  @JavascriptInterface public void addPack(String payload,boolean animated,boolean business){
   try{
-   JSONArray a=new JSONArray(payload);
+   JSONObject pack=new JSONObject(payload);
+   JSONArray a=pack.getJSONArray("stickers");
+   if(a.length()<3||a.length()>30)throw new IOException();
    String id=(animated?"a":"f")+System.currentTimeMillis();
    File dir=new File(getFilesDir(),id);
    if(!dir.mkdir())throw new IOException();
-   if(a.length()==5){
-    byte[] sound=android.util.Base64.decode(a.getString(4),0);
-    if(sound.length<48||sound.length>256000||sound[0]!='O'||sound[1]!='g'||sound[2]!='g'||sound[3]!='S')throw new IOException();
-    try(FileOutputStream out=new FileOutputStream(new File(dir,"sound.opus"))){out.write(sound);}
+   for(int i=0;i<a.length();i++){
+    JSONObject entry=a.getJSONObject(i);
+    if(entry.has("sound")){
+     byte[] sound=android.util.Base64.decode(entry.getString("sound"),0);
+     if(sound.length<48||sound.length>256000||sound[0]!='O'||sound[1]!='g'||sound[2]!='g'||sound[3]!='S')throw new IOException();
+     try(FileOutputStream out=new FileOutputStream(new File(dir,i+".opus"))){out.write(sound);}
+    }
+    byte[] bytes=android.util.Base64.decode(entry.getString("image"),0);
+    if(bytes.length>(animated?500000:100000))throw new IOException();
+    try(FileOutputStream out=new FileOutputStream(new File(dir,i+".webp"))){out.write(bytes);}
    }
-   for(int i=0;i<4;i++){
-    byte[] bytes=android.util.Base64.decode(a.getString(i),0);
-    try(FileOutputStream out=new FileOutputStream(new File(dir,i==3?"tray.png":i+".webp"))){out.write(bytes);}
-   }
+   try(FileOutputStream out=new FileOutputStream(new File(dir,"tray.png"))){out.write(android.util.Base64.decode(pack.getString("tray"),0));}
    runOnUiThread(()->{
     Intent it=new Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").setPackage(business?"com.whatsapp.w4b":"com.whatsapp");
     it.putExtra("sticker_pack_id",id).putExtra("sticker_pack_authority",AUTH).putExtra("sticker_pack_name","Stickerito");
@@ -104,8 +127,12 @@ public class Main extends Activity {
    String key=path.get(0);
    if(key.equals("stickers")){
     MatrixCursor rows=new MatrixCursor(new String[]{"sticker_file_name","sticker_emoji","sticker_accessibility_text","sticker_sound_file_name"});
-    boolean audio=path.size()==2&&path.get(1).matches("[af][0-9]+")&&new File(new File(getContext().getFilesDir(),path.get(1)),"sound.opus").isFile();
-    for(int i=0;i<3;i++)rows.addRow(new Object[]{i+".webp","😊","Sticker "+(i+1),i==0&&audio?"sound.opus":null});
+    if(path.size()!=2||!path.get(1).matches("[af][0-9]+"))return rows;
+    File dir=new File(getContext().getFilesDir(),path.get(1));
+    for(int i=0;i<30&&new File(dir,i+".webp").isFile();i++){
+     String audio=new File(dir,i+".opus").isFile()?i+".opus":null;
+     rows.addRow(new Object[]{i+".webp","😊","Sticker "+(i+1),audio});
+    }
     return rows;
    }
    if(!key.equals("metadata"))return null;
@@ -119,11 +146,11 @@ public class Main extends Activity {
   }
   public ParcelFileDescriptor openFile(Uri u,String mode)throws FileNotFoundException{
    List<String> p=u.getPathSegments();
-   if(p.size()!=3||!p.get(0).equals("stickers_asset")||!p.get(1).matches("[af][0-9]+")||!Arrays.asList("0.webp","1.webp","2.webp","tray.png","sound.opus").contains(p.get(2)))throw new FileNotFoundException();
+   if(p.size()!=3||!p.get(0).equals("stickers_asset")||!p.get(1).matches("[af][0-9]+")||!p.get(2).matches("tray[.]png|([0-9]|[12][0-9])[.](webp|opus)"))throw new FileNotFoundException();
    return ParcelFileDescriptor.open(new File(new File(getContext().getFilesDir(),p.get(1)),p.get(2)),ParcelFileDescriptor.MODE_READ_ONLY);
   }
   public String getType(Uri u){
-   if(u.getPath().endsWith("/sound.opus"))return "audio/ogg";
+   if(u.getPath().endsWith(".opus"))return "audio/ogg";
    if(u.getPath().startsWith("/stickers_asset/"))return u.getPath().endsWith(".png")?"image/png":"image/webp";
    return "vnd.android.cursor."+(u.getPath().startsWith("/metadata/")?"item":"dir")+"/vnd."+AUTH+"."+u.getPathSegments().get(0);
   }

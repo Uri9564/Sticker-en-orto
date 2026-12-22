@@ -20,46 +20,7 @@ cat >out/AndroidManifest.xml <<'XML'
  </application>
 </manifest>
 XML
-sed -e 's#</html>##' \
- -e 's#El archivo WebP.*panel de stickers de WhatsApp\.#Elegí el audio, probalo y confirmá el paquete en WhatsApp. El sonido se escucha al tocar el sticker en versiones compatibles.#' \
- -e '/^async function loadMedia(b){/a\ originalBlob=b?.type.startsWith("video/")?b:null' \
- -e '/^ el(.*meta.*textContent=/a\ clipSeconds=span;refreshSound(usingVideo)' \
- -e '/^ await render()$/a\ if(originalBlob)await selectSound(originalBlob,true)' \
- -e 's/busy=true;info/busy=true;el("soundBox").inert=true;player.pause();info/' \
- -e 's/finally{busy=false;/finally{busy=false;el("soundBox").inert=false;/' index.html >out/assets/index.html
-cat android/sound.html >>out/assets/index.html
-cat >>out/assets/index.html <<'HTML'
-<style>header{padding-top:36px}footer{padding-bottom:35px}#save,#source{display:none!important}#send{margin-bottom:18px}</style>
-<script>
-save.insertAdjacentHTML('afterend','<div id="send"><button class="primary" onclick="sendPack(false)">Agregar a WhatsApp</button><button style="margin:auto" onclick="sendPack(true)">Agregar a WhatsApp Business</button><small style="margin-top:12px">Tu sticker + dos extras para completar el paquete</small></div>')
-const toggle=()=>el('send').hidden=save.hidden
-new MutationObserver(toggle).observe(save,{attributes:true})
-async function encoded(blob){
- return new Promise(resolve=>{const f=new FileReader();f.onload=()=>resolve(f.result.split(',')[1]);f.readAsDataURL(blob)})
-}
-function sendPack(business){run(async()=>{
- info.textContent='Preparando paquete…'
- const sound=await prepareSound()
- const a=[await encoded(await (await fetch(save.href)).blob())]
- const c=document.createElement('canvas'),g=c.getContext('2d')
- for(const icon of ['💜','😂']){
-  c.width=c.height=512
-  const parts=[]
-  for(let i=0;i<4;i++){
-   g.clearRect(0,0,512,512);g.font='360px sans-serif';g.textAlign='center';g.textBaseline='middle'
-   g.fillText(icon,256,[248,220,248,272][i],490)
-   parts.push([await new Promise(ok=>c.toBlob(ok,'image/webp',.8)),150])
-  }
-  a.push(await encoded(duration?await mux(parts):parts[0][0]))
- }
- c.width=c.height=96;g.drawImage(preview,0,0,96,96)
- a.push(c.toDataURL().split(',')[1])
- if(sound)a.push(await encoded(sound))
- StickerAndroid.addPack(JSON.stringify(a),!!duration,business)
- info.textContent=''
-})}
-</script></html>
-HTML
+python3 android/assemble.py
 mkdir -p out/res/{drawable,mipmap-anydpi-v26,mipmap-anydpi-v33,values}
 cat >out/res/values/colors.xml <<'XML'
 <resources><color name="purple">#7142E8</color></resources>

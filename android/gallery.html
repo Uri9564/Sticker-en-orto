@@ -1,0 +1,189 @@
+<style>
+header{padding-top:36px}footer{padding-bottom:35px}#save,#source{display:none!important}#send{margin-bottom:18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:16px 0}
+.tiles img,.tiles video{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:12px;background:#f3f1f9}
+.tiles label{position:relative;cursor:pointer;overflow:hidden;border-radius:13px;padding:4px;border:2px solid #eee}
+.tiles label:has(:checked){border-color:#7142e8;background:#f2edff}
+.tiles input{position:absolute;top:6px;left:6px;width:21px;height:21px;accent-color:#7142e8}
+#groups .tiles{grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}
+#groups section{border-bottom:1px solid #ddd;padding:20px 0}
+#groups button,#picker button,#send button{margin:12px auto}
+#picker h2,#groups h2{font-size:21px;letter-spacing:-.6px}
+#errors{white-space:pre-wrap;overflow-wrap:anywhere}
+#allSounds{width:auto;accent-color:#7142e8}
+</style>
+<script>
+let groupMode=false
+const exportsUI='<button class="primary">Agregar a WhatsApp</button><button>Agregar a WhatsApp Business</button>'
+save.insertAdjacentHTML('afterend','<div id="send">'+exportsUI+'<small>Tu sticker + dos extras para completar el paquete</small></div>')
+el('start').insertAdjacentHTML('afterend','<section hidden id="picker"><h2>Elegí qué convertir</h2><button id="every">Seleccionar todo</button><div id="choices" class="tiles"></div><button class="primary" id="convert"></button><button onclick="location.reload()">Volver</button></section><div hidden id="groups"><h2 id="groupTitle"></h2><label id="audioOption" hidden><input type="checkbox" id="allSounds" checked> Incluir sonidos originales disponibles</label><small id="errors"></small><div id="packs"></div><button onclick="location.reload()">Crear más</button></div>')
+const toggle=()=>el('send').hidden=save.hidden
+new MutationObserver(toggle).observe(save,{attributes:true})
+async function encoded(blob){
+ return new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result.split(',')[1]);f.onerror=()=>reject(Error('No se pudo leer el archivo.'));f.readAsDataURL(blob)})
+}
+async function extra(icon,animated){
+ const c=document.createElement('canvas'),g=c.getContext('2d')
+ c.width=c.height=512
+ const parts=[]
+ for(let i=0;i<(animated?4:1);i++){
+  g.clearRect(0,0,512,512);g.font='360px sans-serif';g.textAlign='center';g.textBaseline='middle'
+  g.fillText(icon,256,[248,220,248,272][i],490)
+  parts.push([await new Promise(ok=>c.toBlob(ok,'image/webp',.65)),150])
+ }
+ return animated?await mux(parts):parts[0][0]
+}
+async function exportPack(items,animated,business,withAudio){
+ const stickers=[]
+ for(const item of items){
+  const entry={image:await encoded(item.image)}
+  if(withAudio&&item.sound)entry.sound=await encoded(item.sound)
+  stickers.push(entry)
+ }
+ while(stickers.length<3)stickers.push({image:await encoded(await extra(stickers.length===1?'💜':'😂',animated))})
+ const c=document.createElement('canvas'),g=c.getContext('2d')
+ c.width=c.height=96
+ const img=new Image(),url=URL.createObjectURL(items[0].image)
+ try{img.src=url;await img.decode();g.drawImage(img,0,0,96,96)}finally{URL.revokeObjectURL(url)}
+ StickerAndroid.addPack(JSON.stringify({stickers,tray:c.toDataURL().split(',')[1]}),animated,business)
+ info.textContent=''
+}
+function bindButtons(parent,fn){
+ parent.querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>run(()=>fn(i===1)))
+}
+bindButtons(el('send'),async business=>{
+ const sound=await prepareSound(),image=await (await fetch(save.href)).blob()
+ await exportPack([{image,sound}],!!duration,business,true)
+})
+function splitPacks(items){
+ const groups=[]
+ for(const animated of [false,true]){
+  const list=items.filter(x=>x.animated===animated)
+  while(list.length){
+   const size=list.length>30?Math.min(30,list.length-3):list.length
+   groups.push({animated,items:list.splice(0,size)})
+  }
+ }
+ return groups
+}
+function showGroups(items,errors){
+ el('groups').hidden=false;el('start').hidden=true
+ const groups=splitPacks(items)
+ el('groupTitle').textContent=items.length+' de '+(items.length+errors.length)+' convertidos'
+ el('errors').textContent=errors.length?'No se pudieron convertir '+errors.join(', '):''
+ el('audioOption').hidden=!items.some(x=>x.sound)
+ el('packs').replaceChildren()
+ groups.forEach(({animated,items},i)=>{
+  const section=document.createElement('section')
+  const missing=Math.max(0,3-items.length)
+  section.innerHTML='<b>Paquete '+(i+1)+' de '+groups.length+' · '+(animated?'Animados':'Fijos')+'</b><div class="tiles"></div><small>'+items.length+' stickers propios'+(missing?' + '+missing+' de regalo':'')+'</small>'+exportsUI
+  items.forEach(item=>{
+   const img=new Image();img.src=URL.createObjectURL(item.image);img.loading='lazy';img.alt=item.name
+   section.querySelector('.tiles').append(img)
+  })
+  bindButtons(section,business=>exportPack(items,animated,business,el('allSounds').checked))
+  el('packs').append(section)
+ })
+ info.textContent=''
+}
+function freeMedia(){
+ if(media?.tagName==='VIDEO'){URL.revokeObjectURL(media.src);media.removeAttribute('src');media.load()}
+ else media?.close?.()
+ media=null;decoder?.close();decoder=null;track=null;encodedSound=null;originalBlob=null
+}
+async function convertSelection(list){
+ if(list.length===1){await loadMedia(await list[0].get());return}
+ const items=[],errors=[]
+ groupMode=true;el('start').hidden=true
+ try{
+  for(const [i,item] of list.entries()){
+   const title='Convirtiendo '+(i+1)+' de '+list.length
+   el('groups').hidden=false;el('groupTitle').textContent=title;info.textContent=title
+   try{
+    const b=await item.get()
+    const image=await loadMedia(b)
+    let sound=null
+    if(originalBlob){
+     try{
+      await selectSound(originalBlob,true)
+      if(track)sound=await prepareSound()
+     }catch{}
+    }
+    items.push({image,sound,animated:!!duration,name:item.name})
+   }catch{errors.push(item.name)}finally{freeMedia()}
+  }
+ }finally{groupMode=false}
+ showGroups(items,errors)
+}
+function localFiles(files){
+ const entries=Array.from(files,b=>({name:b.name,get:async()=>b}))
+ if(entries.length)run(()=>convertSelection(entries))
+}
+file.onchange=()=>{localFiles(file.files);file.value=''}
+drop.ondrop=e=>{e.preventDefault();drop.ondragleave();localFiles(e.dataTransfer.files)}
+fit.onchange=time.onchange=()=>run(render)
+time.oninput=()=>$('#trim span').textContent=time.value+' s'
+function tweetEntries(list){
+ const valid=url=>/^https:\/\/(video|pbs)\.twimg\.com\//.test(url)
+ const proxy=url=>'./asset?url='+encodeURIComponent(url)
+ return list.filter(m=>valid(m.url)).map((m,i)=>{
+  const video=m.url.startsWith('https://video.')
+  const name=(video?(m.type==='gif'?'GIF':'Video'):'Foto')+' '+(i+1)
+  const thumb=valid(m.thumbnail_url)?m.thumbnail_url:null
+  let cached=null
+  return {name,video,thumb:thumb?proxy(thumb):null,get:async()=>{
+   if(cached)return cached
+   const res=await fetch(proxy(m.url),{signal:AbortSignal.timeout(35000)})
+   if(!res.ok||! /^(image|video)\//.test(res.headers.get('content-type')))throw Error('No se pudo descargar '+name+'.')
+   return cached=await res.blob()
+  }}
+ })
+}
+async function showPicker(entries){
+ if(!entries.length)throw Error('El post no tiene archivos públicos disponibles.')
+ if(entries.length===1)return convertSelection(entries)
+ el('picker').hidden=false;el('start').hidden=true;info.textContent=''
+ const box=el('choices');box.replaceChildren()
+ const checks=[]
+ const update=()=>{
+  const n=checks.filter(c=>c.checked).length
+  el('convert').textContent='Convertir selección ('+n+')';el('convert').disabled=!n
+  el('every').textContent=n===entries.length?'Deseleccionar todo':'Seleccionar todo'
+ }
+ for(const entry of entries){
+  const label=document.createElement('label'),check=document.createElement('input')
+  check.type='checkbox';check.onchange=update;checks.push(check)
+  label.append(check);box.append(label)
+  const img=new Image()
+  const fallback=async()=>{
+   try{
+    const blob=await entry.get()
+    const node=document.createElement(entry.video?'video':'img')
+    if(entry.video){node.autoplay=true;node.loop=true;node.muted=true;node.playsInline=true}
+    node.src=URL.createObjectURL(blob);img.replaceWith(node)
+   }catch{img.alt='Sin vista previa'}
+  }
+  label.append(img,document.createTextNode(entry.name))
+  if(entry.thumb){img.onerror=fallback;img.src=entry.thumb}else fallback()
+ }
+ el('every').onclick=()=>{const all=checks.every(c=>c.checked);checks.forEach(c=>c.checked=!all);update()}
+ el('convert').onclick=()=>run(async()=>{
+  el('picker').hidden=true
+  try{await convertSelection(entries.filter((e,i)=>checks[i].checked))}
+  catch(e){el('picker').hidden=false;throw e}
+ })
+ update()
+}
+$('form').onsubmit=e=>{
+ e.preventDefault()
+ run(async()=>{
+  const u=new URL(el('link').value),id=u.pathname.match(/^\/(?:\w+|i\/web)\/status\/(\d{1,22})(?:\/|$)/)?.[1]
+  if(!/^(?:(?:www|mobile|m)\.)?(?:twitter|x)\.com$/.test(u.hostname)||!id)throw Error('Pegá el enlace completo de un post público de X.')
+  info.textContent='Buscando archivos de X…'
+  let entries
+  try{entries=tweetEntries(await (await fetch('./media?id='+id,{signal:AbortSignal.timeout(30000)})).json())}
+  catch{throw Error('No se pudo leer el post. Revisá que sea público o subí los archivos.')}
+  await showPicker(entries)
+ })
+}
+</script></html>
