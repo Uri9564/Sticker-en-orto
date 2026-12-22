@@ -1,0 +1,13 @@
+# Stickerito
+
+App personal para Android 8 o posterior, sin publicidad ni PC. Elegí una imagen, un GIF o un video, o pegá un enlace de X. Confirmá el paquete en WhatsApp o WhatsApp Business. Incluye tu sticker y dos extras del mismo tipo. Cada exportación crea un paquete independiente.
+
+## Android
+
+En Actions → Stickerito Android, abrí la ejecución correcta y descargá el artefacto Stickerito. Descomprimí el ZIP y abrí Stickerito.apk. El flujo usa una clave de prueba nueva en cada compilación. Para instalar una compilación distinta puede ser necesario desinstalar la anterior y se pueden perder sus paquetes. Conservá tus originales.
+
+El script android/build.sh compila con JDK 17, Android SDK 35 y Build Tools 35.0.0. El selector del sistema da acceso al archivo elegido. Los archivos locales se convierten en el dispositivo. El proveedor de stickers permite que WhatsApp lea los paquetes guardados. Requiere WebView actualizado para GIF animado.
+
+## Web
+
+Abrí index.html en Chrome para exportar archivos WebP. La versión web no puede importar directamente en WhatsApp. worker/index.js es la versión independiente para Cloudflare Workers con intermediario de medios para X. Los enlaces públicos se resuelven con FxTwitter y dependen de la disponibilidad de ese servicio y de X. Los GIF de X se reciben como videos. Se aceptan archivos de hasta 60 MB y la duración se ajusta hasta cinco segundos para respetar el peso máximo.
