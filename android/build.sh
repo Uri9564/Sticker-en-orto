@@ -8,7 +8,7 @@ fi
 JAR="$SDK/platforms/android-35/android.jar"
 export PATH="$SDK/build-tools/35.0.0:$PATH"
 cat >out/AndroidManifest.xml <<'XML'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ar.stickerito.personal" android:versionCode="4" android:versionName="1.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ar.stickerito.personal" android:versionCode="5" android:versionName="1.4">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <queries><package android:name="com.whatsapp"/><package android:name="com.whatsapp.w4b"/></queries>

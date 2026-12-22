@@ -51,6 +51,7 @@ function bindButtons(parent,fn){
 }
 bindButtons(el('send'),async business=>{
  if(preparingAudio)await preparingAudio
+ stopMonitor();stopLoop()
  const sound=await prepareSound()
  const image=await render()
  await exportPack([{image,sound}],!!duration,business,true)
@@ -172,16 +173,19 @@ async function showPicker(entries){
  })
  update()
 }
-$('form').onsubmit=e=>{
- e.preventDefault()
- run(async()=>{
-  const u=new URL(el('link').value),id=u.pathname.match(/^\/(?:\w+|i\/web)\/status\/(\d{1,22})(?:\/|$)/)?.[1]
+async function readPost(value){
+ let u
+ try{u=new URL(value.trim())}catch{throw Error('Pegá un enlace completo de X.')}
+ const id=u.pathname.match(/^\/(?:\w+|i\/web)\/status\/(\d{1,22})(?:\/|$)/)?.[1]
   if(!/^(?:(?:www|mobile|m)\.)?(?:twitter|x)\.com$/.test(u.hostname)||!id)throw Error('Pegá el enlace completo de un post público de X.')
   info.textContent='Buscando archivos de X…'
   let entries
   try{entries=tweetEntries(await (await fetch('./media?id='+id,{signal:AbortSignal.timeout(30000)})).json())}
   catch{throw Error('No se pudo leer el post. Revisá que sea público o subí los archivos.')}
-  await showPicker(entries)
- })
+  return entries
+}
+$('form').onsubmit=e=>{
+ e.preventDefault()
+ run(async()=>showPicker(await readPost(el('link').value)))
 }
 </script></html>

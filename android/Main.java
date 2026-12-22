@@ -30,7 +30,10 @@ public class Main extends Activity {
     pending=cb;
     Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
     pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,p.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
-    pick.putExtra(Intent.EXTRA_MIME_TYPES,Arrays.asList(p.getAcceptTypes()).contains("audio/*")?new String[]{"audio/*","application/ogg"}:new String[]{"image/*","video/*"});
+    List<String> types=Arrays.asList(p.getAcceptTypes());
+    if(types.contains("audio/*"))pick.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","application/ogg"});
+    else if(types.contains("video/*")&&!types.contains("image/*"))pick.setType("video/*");
+    else pick.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
     startActivityForResult(pick,1);return true;
    }
   });

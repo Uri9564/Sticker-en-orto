@@ -1,6 +1,8 @@
 # Stickerito
  
-Versión 1.3 para Android. Para un archivo individual, mové el inicio y la duración sobre la vista previa. Abrí ✦ Efectos para pixelar, girar, reflejar o aplicar filtros de color, saturación de audio y voz de robot. Los efectos se aplican al exportar. Las selecciones múltiples conservan el modo automático.
+Versión 1.4 para Android. En Elegir audio podés usar un archivo, el sonido de otro video de la galería o un enlace público de X. Si hay varios videos, elegí el que quieras. La pista seleccionada reemplaza el sonido sin cambiar la imagen. Ajustá el inicio y hasta 10 segundos de duración. El parlante silencia solo la vista previa. Para quitar el audio del sticker, desmarcá Incluir sonido. Los videos deben tener una pista compatible con Android WebView y pesar como máximo 60 MB.
+
+ Para un archivo individual, mové el inicio y la duración sobre la vista previa. Abrí ✦ Efectos para pixelar, girar, reflejar o aplicar filtros de color, saturación de audio y voz de robot. Los efectos se aplican al exportar. Las selecciones múltiples conservan el modo automático.
 
 Activá Incluir sonido y probá el resultado antes de agregar el paquete. Los videos pueden usar su audio original. También se puede elegir un archivo de audio, ajustar el inicio y recortar hasta 10 segundos. El sonido se guarda para cada sticker personal, en Ogg Opus mono de 48 kHz. Requiere WebView actualizado con WebCodecs y WhatsApp Android 2.26.48.10 o posterior. Las versiones anteriores pueden importar el sticker en silencio.
 

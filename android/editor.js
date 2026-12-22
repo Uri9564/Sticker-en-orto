@@ -37,6 +37,7 @@ function rangeUpdate(){
  if(usingVideo)refreshSound(true)
 }
 function stopLoop(){
+ stopMonitor()
  playing=false;cancelAnimationFrame(loopFrame);playBtn.textContent='▶ Reproducir'
  if(isVideo())media.pause()
 }
@@ -61,12 +62,16 @@ function tick(now){
  lastTick=now
  const start=Number(time.value)
  if(isVideo()){
-  if(media.ended||media.currentTime>=start+clipSeconds){
+  if(!media.seeking&&(media.ended||media.currentTime>=start+clipSeconds)){
    media.currentTime=start
    if(media.paused)media.play().catch(stopLoop)
   }
   if(!media.seeking)showFrame()
- }else showFrame(start+((now-gifTick)/1000)%clipSeconds)
+ }else{
+  const phase=Math.max(0,(now-gifTick)/1000)
+  if(phase>=clipSeconds){gifTick=now;syncLoop()}
+  showFrame(start+phase%clipSeconds)
+ }
  loopFrame=requestAnimationFrame(tick)
 }
 function startLoop(){
@@ -76,8 +81,8 @@ function startLoop(){
  if(isVideo()){
   media.playbackRate=1
   if(Math.abs(media.currentTime-Number(time.value))>.025)media.currentTime=Number(time.value)
-  media.play().catch(stopLoop)
- }
+  media.play().then(()=>{if(playing&&!media.seeking)syncLoop()}).catch(stopLoop)
+ }else syncLoop()
  loopFrame=requestAnimationFrame(tick)
 }
 playBtn.onclick=()=>{player.pause();if(playing)stopLoop();else startLoop()}
@@ -122,9 +127,10 @@ async function openEditor(b){
  el('clipControl').hidden=playBtn.hidden=!duration
  el('trim').hidden=duration<=.2
  el('start').hidden=true;el('edit').hidden=false;el('send').hidden=false
- if(isVideo())media.addEventListener('seeked',()=>{if(!playing&&!exporting)showFrame()})
+ if(isVideo())media.addEventListener('seeked',()=>{if(!playing&&!exporting)showFrame();else if(playing&&!exporting)syncLoop()})
  rangeUpdate();await showFrame();startLoop();info.textContent=''
  if(originalBlob){
+  wakeAudio()
   el('soundName').textContent='Preparando audio del video…'
   preparingAudio=selectSound(b,true,true).finally(()=>{preparingAudio=null})
  }

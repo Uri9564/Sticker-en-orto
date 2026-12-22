@@ -3,7 +3,12 @@
 #live{width:100%;display:block;border-radius:18px;background:repeating-conic-gradient(#f1eff5 0 25%,white 0 50%) 0/24px 24px}
 #stage button{position:absolute;bottom:9px;border-radius:22px;border:none;padding:10px 12px;font-size:13px;background:#211d2ee6;color:white}
 #fxOpen{right:9px}#stage #fxOpen.active,#stage #fxOpen[aria-expanded=true]{background:#7142e8}
-#playClip{left:9px}
+#playClip{left:9px}#stage #mutePreview{top:9px;bottom:auto;right:9px;height:42px;width:42px;font-size:18px}
+#audioOptions{padding:8px 0}#audioOptions button{min-height:44px}
+#audioResults button{display:flex;flex-direction:column;gap:4px}#audioLink{margin-bottom:8px}
+#audioOptions .row{gap:6px;flex-wrap:wrap}
+#audioOptions .row button{flex:1;padding:10px 8px}
+#audioResults img{max-width:120px}
 #fxPanel{background:#f5f2fd;border:1px solid #e5def8;border-radius:18px;padding:12px;margin:12px 0;text-align:left}
 #fxPanel button{font-size:13px;padding:10px 12px}
 #fxPanel button[aria-pressed=true]{background:#7142e8;color:white;border-color:transparent}
@@ -16,6 +21,7 @@
 </style>
 <div id="stage">
 <canvas id="live" width="512" height="512" aria-label="Vista previa del sticker"></canvas>
+<button hidden id="mutePreview" type="button">🔊</button>
 <button id="playClip" hidden>▶ Reproducir</button>
 <button id="fxOpen" aria-expanded="false" aria-controls="fxPanel">✦ Efectos</button>
 </div>

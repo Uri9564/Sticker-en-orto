@@ -74,7 +74,15 @@ save.insertAdjacentHTML('beforebegin',`
 <section id="soundBox">
 <label><input id="withSound" type="checkbox"><b> Incluir sonido</b></label>
 <small id="soundName">Elegí un audio para tu sticker.</small>
-<div class="row"><button id="pickSound">Elegir audio</button><button id="useVideo" hidden>Audio original</button></div>
+<div class="row"><button id="pickSound" aria-expanded="false">Elegir audio</button><button id="useVideo" hidden>Audio original</button></div>
+<div hidden id="audioOptions">
+<div class="row"><button id="chooseAudio">Archivo de audio</button><button id="chooseMovie">Desde video</button><button id="chooseX">Desde X</button></div>
+<small>Se usa solo el sonido. La imagen del sticker se mantiene.</small>
+<div id="audioX" hidden>
+<input id="audioLink" type="url" placeholder="Pegá el enlace de X" aria-label="Post de X para extraer sonido">
+<button id="extractAudio">Extraer audio</button>
+<div id="audioResults" class="tiles"></div></div></div>
+<input id="audioVideo" type="file" accept="video/*" hidden>
 <input id="audioFile" type="file" accept="audio/*" hidden>
 <div id="soundEdit" hidden>
 <label id="soundStartLabel">Inicio del audio · <span id="offsetText"></span><input id="offset" type="range" min="0" step="0.1"></label>
@@ -89,9 +97,11 @@ function invalidateSound(){
  player.pause();player.hidden=true
  if(player.src){URL.revokeObjectURL(player.src);player.removeAttribute('src')}
  encodedSound=null
+ updateMonitor()
 }
 function refreshSound(reset=false){
  invalidateSound()
+ updateMute()
  el('soundEdit').hidden=!track||!soundOn.checked
  el('useVideo').hidden=!originalBlob||usingVideo
  el('soundName').textContent=soundTitle||'Podés elegir un archivo de audio.'
@@ -105,7 +115,7 @@ function refreshSound(reset=false){
  el('lengthText').textContent=Number(seconds.value).toFixed(1)+' s'
 }
 let audioTicket=0
-async function selectSound(b,original,quiet=false){
+async function selectSound(b,original,quiet=false,title){
  const ticket=++audioTicket
  if(!b||b.size>60000000)throw Error('Elegí un archivo de menos de 60 MB.')
  if(!quiet)info.textContent='Leyendo audio…'
@@ -115,13 +125,16 @@ async function selectSound(b,original,quiet=false){
   if(ticket!==audioTicket)return
   if(!audio.length)throw Error()
   track=audio;usingVideo=original;soundOn.checked=true
-  soundTitle=original?'Audio original del video':b.name
+  soundTitle=original?'Audio original del video':title||b.name||'Audio seleccionado'
   offset.max=Math.max(0,audio.duration-.1);offset.value=0
   refreshSound(true)
+  return true
  }catch(e){
   if(ticket!==audioTicket)return
   if(!track){soundOn.checked=false;refreshSound()}
-  el('soundName').textContent=original?'No pude leer el audio del video. Podés elegir otro.':'Probá otro audio en MP3, WAV o M4A.'+(track?' Se conserva el anterior.':'')
+  const reason=b.type.startsWith('video/')?'No encontré una pista de audio compatible en ese video.':'No pude leer el audio. Probá con MP3, WAV o M4A.'
+  el('soundName').textContent=reason+(track?' Se conserva '+soundTitle+'.':'')
+  return false
  }finally{if(!quiet)info.textContent=''}
 }
 function applySoundEffects(data,gain,amount,metal){
@@ -142,6 +155,10 @@ async function prepareSound(){
  if(!soundOn.checked)return null
  if(!track)throw Error('Elegí un audio o desactivá el sonido.')
  if(encodedSound)return encodedSound
+ encodedSound=await compressSound(mixSamples())
+ return encodedSound
+}
+function mixSamples(){
  const start=Math.round(Number(offset.value)*48000)
  const n=Math.min(480000,track.length-start,Math.round(Number(seconds.value)*48000))
  if(n<480)throw Error('No hay audio en ese tramo. Elegí otro inicio.')
@@ -154,21 +171,6 @@ async function prepareSound(){
  for(const x of data)peak=Math.max(peak,Math.abs(x))
  const gain=Math.min(2,.9/Math.max(peak,.001))
  applySoundEffects(data,gain,Number(drive.value),robot)
- encodedSound=await compressSound(data)
- return encodedSound
+ return data
 }
-el('pickSound').onclick=()=>{if(!busy)soundPick.click()}
-soundPick.onchange=()=>{const b=soundPick.files[0];soundPick.value='';if(b)run(()=>selectSound(b,false))}
-el('useVideo').onclick=()=>run(()=>selectSound(originalBlob,true))
-soundOn.onchange=()=>{if(soundOn.checked&&!track){soundOn.checked=false;soundPick.click()}refreshSound()}
-offset.oninput=()=>refreshSound(true)
-seconds.oninput=()=>refreshSound()
-el('listen').onclick=()=>run(async()=>{
- const clip=await prepareSound()
- if(!player.src)player.src=URL.createObjectURL(clip)
- player.hidden=false;player.currentTime=0
- info.textContent=''
- startLoop()
- await player.play()
-})
 </script>

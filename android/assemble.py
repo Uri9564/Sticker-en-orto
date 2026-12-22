@@ -19,4 +19,4 @@ change(' await render()\n}', ' if(groupMode)return render()\n document.body.clas
 change("media.muted=true;", "media.muted=true;media.playsInline=true;")
 change("busy=true;info","busy=true;el('soundBox').inert=true;player.pause();info")
 change("finally{busy=false;","finally{busy=false;el('soundBox').inert=false;")
-Path('out/assets/index.html').write_text(html+Path('android/sound.html').read_text()+Path('android/gallery.html').read_text())
+Path('out/assets/index.html').write_text(html+Path('android/sound.html').read_text()+'<script>'+Path('android/audio-source.js').read_text()+'</script>\n'+Path('android/gallery.html').read_text())
