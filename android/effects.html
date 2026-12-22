@@ -1,0 +1,30 @@
+<style>
+#stage{position:relative;width:min(100%,310px);margin:auto}
+#live{width:100%;display:block;border-radius:18px;background:repeating-conic-gradient(#f1eff5 0 25%,white 0 50%) 0/24px 24px}
+#stage button{position:absolute;bottom:9px;border-radius:22px;border:none;padding:10px 12px;font-size:13px;background:#211d2ee6;color:white}
+#fxOpen{right:9px}#stage #fxOpen.active,#stage #fxOpen[aria-expanded=true]{background:#7142e8}
+#playClip{left:9px}
+#fxPanel{background:#f5f2fd;border:1px solid #e5def8;border-radius:18px;padding:12px;margin:12px 0;text-align:left}
+#fxPanel button{font-size:13px;padding:10px 12px}
+#fxPanel button[aria-pressed=true]{background:#7142e8;color:white;border-color:transparent}
+#fxPanel .row{justify-content:flex-start;margin:7px 0}
+#fxPanel .row:first-child,#fxPanel .row:last-child{justify-content:space-between}
+#fxPanel label,#trim,#clipControl{display:block;font-size:14px;margin:10px 0}
+#fxPanel small{font-size:12px}#fxPanel .dark{background:#211d2e}
+#edit input[type=range]{display:block;height:29px;margin:3px auto}
+#meta{margin:8px 0}body.editing main{padding-top:14px}body.editing h1,body.editing main>p{display:none}
+</style>
+<div id="stage">
+<canvas id="live" width="512" height="512" aria-label="Vista previa del sticker"></canvas>
+<button id="playClip" hidden>▶ Reproducir</button>
+<button id="fxOpen" aria-expanded="false" aria-controls="fxPanel">✦ Efectos</button>
+</div>
+<section id="fxPanel" hidden>
+<div class="row"><b>Efectos</b><button id="resetFx">Restablecer</button></div>
+<div class="row"><button data-look="none">Original</button><button data-look="gray">Blanco y negro</button><button data-look="pop">Colores vivos</button><button data-look="invert">Negativo</button><button data-look="sepia">Sepia</button></div>
+<div class="row"><button id="mirror">Espejo</button><button id="rotate">Girar · 0°</button></div>
+<label>Pixelado · <span id="pixelsText"></span><input id="pixels" type="range" min="0" max="10" value="0"></label>
+<label>Saturación de audio · <span id="driveText"></span><input id="drive" type="range" min="0" max="10" value="0"></label>
+<small>Activá el sonido y elegí un audio para escuchar los efectos.</small>
+<div class="row"><button id="robot">Voz de robot</button><button class="dark" id="fxClose">Listo</button></div>
+</section>

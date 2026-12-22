@@ -20,6 +20,7 @@ public class Main extends Activity {
   super.onCreate(b);
   web=new WebView(this); setContentView(web);
   web.getSettings().setJavaScriptEnabled(true);
+  web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.getSettings().setAllowFileAccess(false);
   web.getSettings().setAllowContentAccess(true);
   web.addJavascriptInterface(this,"StickerAndroid");

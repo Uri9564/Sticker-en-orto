@@ -104,21 +104,39 @@ function refreshSound(reset=false){
  if(reset)seconds.value=available
  el('lengthText').textContent=Number(seconds.value).toFixed(1)+' s'
 }
-async function selectSound(b,original){
+let audioTicket=0
+async function selectSound(b,original,quiet=false){
+ const ticket=++audioTicket
  if(!b||b.size>60000000)throw Error('Elegí un archivo de menos de 60 MB.')
- info.textContent='Leyendo audio…'
+ if(!quiet)info.textContent='Leyendo audio…'
  try{
   const ctx=new OfflineAudioContext(1,1,48000)
   const audio=await ctx.decodeAudioData(await b.arrayBuffer())
+  if(ticket!==audioTicket)return
   if(!audio.length)throw Error()
   track=audio;usingVideo=original;soundOn.checked=true
   soundTitle=original?'Audio original del video':b.name
   offset.max=Math.max(0,audio.duration-.1);offset.value=0
   refreshSound(true)
  }catch(e){
+  if(ticket!==audioTicket)return
   if(!track){soundOn.checked=false;refreshSound()}
   el('soundName').textContent=original?'No pude leer el audio del video. Podés elegir otro.':'Probá otro audio en MP3, WAV o M4A.'+(track?' Se conserva el anterior.':'')
- }finally{info.textContent=''}
+ }finally{if(!quiet)info.textContent=''}
+}
+function applySoundEffects(data,gain,amount,metal){
+ const boost=Math.pow(10,amount/6)
+ const n=data.length
+ let energy=0,after=0
+ for(let i=0;i<n;i++){
+  let x=data[i]*gain
+  energy+=x*x
+  if(metal)x*=Math.sin(2*Math.PI*72*i/48000)
+  if(amount)x=Math.tanh(x*boost)
+  data[i]=x;after+=x*x
+ }
+ const level=after>0?Math.min(1,Math.sqrt(energy/after)):1
+ for(let i=0;i<n;i++)data[i]*=level*Math.min(1,i/240,(n-1-i)/240)
 }
 async function prepareSound(){
  if(!soundOn.checked)return null
@@ -135,7 +153,7 @@ async function prepareSound(){
  let peak=0
  for(const x of data)peak=Math.max(peak,Math.abs(x))
  const gain=Math.min(2,.9/Math.max(peak,.001))
- for(let i=0;i<n;i++)data[i]*=gain*Math.min(1,i/240,(n-1-i)/240)
+ applySoundEffects(data,gain,Number(drive.value),robot)
  encodedSound=await compressSound(data)
  return encodedSound
 }
@@ -149,9 +167,8 @@ el('listen').onclick=()=>run(async()=>{
  const clip=await prepareSound()
  if(!player.src)player.src=URL.createObjectURL(clip)
  player.hidden=false;player.currentTime=0
- const url=URL.createObjectURL(await (await fetch(save.href)).blob())
- if(preview.src!==save.href)URL.revokeObjectURL(preview.src)
- preview.src=url;info.textContent=''
+ info.textContent=''
+ startLoop()
  await player.play()
 })
 </script>

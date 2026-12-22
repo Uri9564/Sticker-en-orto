@@ -17,8 +17,6 @@ let groupMode=false
 const exportsUI='<button class="primary">Agregar a WhatsApp</button><button>Agregar a WhatsApp Business</button>'
 save.insertAdjacentHTML('afterend','<div id="send">'+exportsUI+'<small>Tu sticker + dos extras para completar el paquete</small></div>')
 el('start').insertAdjacentHTML('afterend','<section hidden id="picker"><h2>Elegí qué convertir</h2><button id="every">Seleccionar todo</button><div id="choices" class="tiles"></div><button class="primary" id="convert"></button><button onclick="location.reload()">Volver</button></section><div hidden id="groups"><h2 id="groupTitle"></h2><label id="audioOption" hidden><input type="checkbox" id="allSounds" checked> Incluir sonidos originales disponibles</label><small id="errors"></small><div id="packs"></div><button onclick="location.reload()">Crear más</button></div>')
-const toggle=()=>el('send').hidden=save.hidden
-new MutationObserver(toggle).observe(save,{attributes:true})
 async function encoded(blob){
  return new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result.split(',')[1]);f.onerror=()=>reject(Error('No se pudo leer el archivo.'));f.readAsDataURL(blob)})
 }
@@ -52,7 +50,9 @@ function bindButtons(parent,fn){
  parent.querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>run(()=>fn(i===1)))
 }
 bindButtons(el('send'),async business=>{
- const sound=await prepareSound(),image=await (await fetch(save.href)).blob()
+ if(preparingAudio)await preparingAudio
+ const sound=await prepareSound()
+ const image=await render()
  await exportPack([{image,sound}],!!duration,business,true)
 })
 function splitPacks(items){
@@ -121,8 +121,6 @@ function localFiles(files){
 }
 file.onchange=()=>{localFiles(file.files);file.value=''}
 drop.ondrop=e=>{e.preventDefault();drop.ondragleave();localFiles(e.dataTransfer.files)}
-fit.onchange=time.onchange=()=>run(render)
-time.oninput=()=>$('#trim span').textContent=time.value+' s'
 function tweetEntries(list){
  const valid=url=>/^https:\/\/(video|pbs)\.twimg\.com\//.test(url)
  const proxy=url=>'./asset?url='+encodeURIComponent(url)
