@@ -1,0 +1,24 @@
+name: Stickerito Android
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - 'index.html'
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stickerito
+          path: Stickerito.apk
+          if-no-files-found: error
