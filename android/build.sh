@@ -8,7 +8,7 @@ fi
 JAR="$SDK/platforms/android-35/android.jar"
 export PATH="$SDK/build-tools/35.0.0:$PATH"
 cat >out/AndroidManifest.xml <<'XML'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ar.stickerito.personal" android:versionCode="2" android:versionName="1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ar.stickerito.personal" android:versionCode="3" android:versionName="1.2">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <queries><package android:name="com.whatsapp"/><package android:name="com.whatsapp.w4b"/></queries>
@@ -20,7 +20,14 @@ cat >out/AndroidManifest.xml <<'XML'
  </application>
 </manifest>
 XML
-sed -e 's#</html>##' -e 's#Descargá el WebP.*desde el navegador\.#Elegí WhatsApp o Business y confirmá el paquete. Incluye tu sticker y dos extras para completar el mínimo de tres.#' index.html >out/assets/index.html
+sed -e 's#</html>##' \
+ -e 's#El archivo WebP.*panel de stickers de WhatsApp\.#Elegí el audio, probalo y confirmá el paquete en WhatsApp. El sonido se escucha al tocar el sticker en versiones compatibles.#' \
+ -e '/^async function loadMedia(b){/a\ originalBlob=b?.type.startsWith("video/")?b:null' \
+ -e '/^ el(.*meta.*textContent=/a\ clipSeconds=span;refreshSound(usingVideo)' \
+ -e '/^ await render()$/a\ if(originalBlob)await selectSound(originalBlob,true)' \
+ -e 's/busy=true;info/busy=true;el("soundBox").inert=true;player.pause();info/' \
+ -e 's/finally{busy=false;/finally{busy=false;el("soundBox").inert=false;/' index.html >out/assets/index.html
+cat android/sound.html >>out/assets/index.html
 cat >>out/assets/index.html <<'HTML'
 <style>header{padding-top:36px}footer{padding-bottom:35px}#save,#source{display:none!important}#send{margin-bottom:18px}</style>
 <script>
@@ -32,6 +39,7 @@ async function encoded(blob){
 }
 function sendPack(business){run(async()=>{
  info.textContent='Preparando paquete…'
+ const sound=await prepareSound()
  const a=[await encoded(await (await fetch(save.href)).blob())]
  const c=document.createElement('canvas'),g=c.getContext('2d')
  for(const icon of ['💜','😂']){
@@ -46,6 +54,7 @@ function sendPack(business){run(async()=>{
  }
  c.width=c.height=96;g.drawImage(preview,0,0,96,96)
  a.push(c.toDataURL().split(',')[1])
+ if(sound)a.push(await encoded(sound))
  StickerAndroid.addPack(JSON.stringify(a),!!duration,business)
  info.textContent=''
 })}

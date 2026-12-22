@@ -1,0 +1,157 @@
+<style>
+#soundBox{padding:16px 12px;border-radius:16px;background:#f5f1ff;margin:16px 0;text-align:left}
+#soundBox input[type=checkbox]{accent-color:#7142e8;width:19px;height:19px;vertical-align:middle}
+#soundBox button{font-size:14px;padding:11px;flex:1}
+#soundBox small{margin:8px 0;overflow-wrap:anywhere}
+#soundBox label{font-size:14px;display:block;margin:10px 0}
+#soundBox b{font-size:16px}
+#soundBox .row{margin:8px 0}
+#soundBox audio{width:100%;height:46px}
+</style>
+<script>
+// One 20 ms Opus packet per Ogg page. All granules are in 48 kHz samples.
+function opusFile(packets,samples,skip=312){
+ const ascii=t=>new TextEncoder().encode(t)
+ const serial=crypto.getRandomValues(new Uint32Array(1))[0]
+ let seq=0
+ function page(payload,flag,pos){
+  const segments=Math.floor(payload.length/255)+1
+  const page=new Uint8Array(27+segments+payload.length)
+  const v=new DataView(page.buffer)
+  page.set(ascii('OggS'));page[5]=flag
+  v.setUint32(6,pos,true);v.setUint32(14,serial,true);v.setUint32(18,seq++,true)
+  page[26]=segments;page.fill(255,27,26+segments);page[26+segments]=payload.length%255
+  page.set(payload,27+segments)
+  let crc=0
+  for(const byte of page){
+   crc^=byte<<24
+   for(let k=0;k<8;k++)crc=(crc<<1)^((crc>>>31)?0x04c11db7:0)
+  }
+  v.setUint32(22,crc>>>0,true)
+  return page
+ }
+ const head=new Uint8Array([...ascii('OpusHead'),1,1,...bytes(skip,2),...bytes(48000,4),0,0,0])
+ const vendor=ascii('Stickerito')
+ const tags=new Uint8Array([...ascii('OpusTags'),...bytes(vendor.length,4),...vendor,0,0,0,0])
+ const pages=[page(head,2,0),page(tags,0,0)]
+ const count=Math.ceil((samples+skip)/960)
+ if(!samples||samples>480000||packets.length<count)throw Error('Audio incompleto. Probá con otro archivo.')
+ for(let i=0;i<count;i++){
+  const last=i===count-1
+  pages.push(page(packets[i],last?4:0,last?samples+skip:(i+1)*960))
+ }
+ const result=new Blob(pages,{type:'audio/ogg; codecs=opus'})
+ if(result.size>256000)throw Error('Acortá el sonido para que entre en WhatsApp.')
+ return result
+}
+async function compressSound(pcm){
+ const packets=[]
+ let failed,skip=312
+ if(!window.AudioEncoder||!window.AudioData)throw Error('Actualizá Android System WebView para crear sonidos.')
+ const enc=new AudioEncoder({error:e=>failed=e,output:(chunk,meta)=>{
+  const d=meta?.decoderConfig?.description
+  if(d&&d.byteLength>=19){
+   const header=new Uint8Array(d)
+   if(header[0]===79&&header[1]===112)skip=header[10]+256*header[11]
+  }
+  const packet=new Uint8Array(chunk.byteLength);chunk.copyTo(packet);packets.push(packet)
+ }})
+ try{
+  enc.configure({codec:'opus',sampleRate:48000,numberOfChannels:1,bitrate:32000,opus:{format:'opus',frameDuration:20000}})
+  const padded=new Float32Array(Math.ceil((pcm.length+960)/960)*960)
+  padded.set(pcm)
+  for(let i=0;i<padded.length;i+=9600){
+   const data=padded.subarray(i,i+9600)
+   const frame=new AudioData({format:'f32',sampleRate:48000,numberOfFrames:data.length,numberOfChannels:1,timestamp:Math.round(i*1e6/48000),data})
+   enc.encode(frame);frame.close()
+  }
+  await enc.flush()
+  if(failed)throw failed
+  return opusFile(packets,pcm.length,skip)
+ }finally{if(enc.state!=='closed')enc.close()}
+}
+save.insertAdjacentHTML('beforebegin',`
+<section id="soundBox">
+<label><input id="withSound" type="checkbox"><b> Incluir sonido</b></label>
+<small id="soundName">Elegí un audio para tu sticker.</small>
+<div class="row"><button id="pickSound">Elegir audio</button><button id="useVideo" hidden>Audio original</button></div>
+<input id="audioFile" type="file" accept="audio/*" hidden>
+<div id="soundEdit" hidden>
+<label id="soundStartLabel">Inicio del audio · <span id="offsetText"></span><input id="offset" type="range" min="0" step="0.1"></label>
+<label>Duración · <span id="lengthText"></span><input id="seconds" type="range" min="0.1" step="0.1" max="10" value="10"></label>
+<button id="listen" style="width:100%">Probar sticker con sonido</button>
+<audio id="player" hidden controls></audio>
+<small>En WhatsApp, tocá el sticker para escucharlo.</small>
+</div></section>`)
+const soundOn=el('withSound'),soundPick=el('audioFile'),offset=el('offset'),seconds=el('seconds'),player=el('player')
+let originalBlob,clipSeconds=0,track,usingVideo=false,soundTitle='',encodedSound
+function invalidateSound(){
+ player.pause();player.hidden=true
+ if(player.src){URL.revokeObjectURL(player.src);player.removeAttribute('src')}
+ encodedSound=null
+}
+function refreshSound(reset=false){
+ invalidateSound()
+ el('soundEdit').hidden=!track||!soundOn.checked
+ el('useVideo').hidden=!originalBlob||usingVideo
+ el('soundName').textContent=soundTitle||'Podés elegir un archivo de audio.'
+ if(!track)return
+ el('soundStartLabel').hidden=usingVideo
+ if(usingVideo)offset.value=time.value
+ el('offsetText').textContent=Number(offset.value).toFixed(1)+' s'
+ const available=Math.max(.1,Math.floor(10*Math.min(usingVideo?clipSeconds:10,track.duration-Number(offset.value)))/10)
+ seconds.max=available
+ if(reset)seconds.value=available
+ el('lengthText').textContent=Number(seconds.value).toFixed(1)+' s'
+}
+async function selectSound(b,original){
+ if(!b||b.size>60000000)throw Error('Elegí un archivo de menos de 60 MB.')
+ info.textContent='Leyendo audio…'
+ try{
+  const ctx=new OfflineAudioContext(1,1,48000)
+  const audio=await ctx.decodeAudioData(await b.arrayBuffer())
+  if(!audio.length)throw Error()
+  track=audio;usingVideo=original;soundOn.checked=true
+  soundTitle=original?'Audio original del video':b.name
+  offset.max=Math.max(0,audio.duration-.1);offset.value=0
+  refreshSound(true)
+ }catch(e){
+  if(!track){soundOn.checked=false;refreshSound()}
+  el('soundName').textContent=original?'No pude leer el audio del video. Podés elegir otro.':'Probá otro audio en MP3, WAV o M4A.'+(track?' Se conserva el anterior.':'')
+ }finally{info.textContent=''}
+}
+async function prepareSound(){
+ if(!soundOn.checked)return null
+ if(!track)throw Error('Elegí un audio o desactivá el sonido.')
+ if(encodedSound)return encodedSound
+ const start=Math.round(Number(offset.value)*48000)
+ const n=Math.min(480000,track.length-start,Math.round(Number(seconds.value)*48000))
+ if(n<480)throw Error('No hay audio en ese tramo. Elegí otro inicio.')
+ const data=new Float32Array(n)
+ for(let c=0;c<track.numberOfChannels;c++){
+  const channel=track.getChannelData(c)
+  for(let i=0;i<n;i++)data[i]+=channel[start+i]/track.numberOfChannels
+ }
+ let peak=0
+ for(const x of data)peak=Math.max(peak,Math.abs(x))
+ const gain=Math.min(2,.9/Math.max(peak,.001))
+ for(let i=0;i<n;i++)data[i]*=gain*Math.min(1,i/240,(n-1-i)/240)
+ encodedSound=await compressSound(data)
+ return encodedSound
+}
+el('pickSound').onclick=()=>{if(!busy)soundPick.click()}
+soundPick.onchange=()=>{const b=soundPick.files[0];soundPick.value='';if(b)run(()=>selectSound(b,false))}
+el('useVideo').onclick=()=>run(()=>selectSound(originalBlob,true))
+soundOn.onchange=()=>{if(soundOn.checked&&!track){soundOn.checked=false;soundPick.click()}refreshSound()}
+offset.oninput=()=>refreshSound(true)
+seconds.oninput=()=>refreshSound()
+el('listen').onclick=()=>run(async()=>{
+ const clip=await prepareSound()
+ if(!player.src)player.src=URL.createObjectURL(clip)
+ player.hidden=false;player.currentTime=0
+ const url=URL.createObjectURL(await (await fetch(save.href)).blob())
+ if(preview.src!==save.href)URL.revokeObjectURL(preview.src)
+ preview.src=url;info.textContent=''
+ await player.play()
+})
+</script>

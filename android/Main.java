@@ -28,7 +28,7 @@ public class Main extends Activity {
     if(pending!=null)pending.onReceiveValue(null);
     pending=cb;
     Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-    pick.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
+    pick.putExtra(Intent.EXTRA_MIME_TYPES,Arrays.asList(p.getAcceptTypes()).contains("audio/*")?new String[]{"audio/*","application/ogg"}:new String[]{"image/*","video/*"});
     startActivityForResult(pick,1);return true;
    }
   });
@@ -80,6 +80,11 @@ public class Main extends Activity {
    String id=(animated?"a":"f")+System.currentTimeMillis();
    File dir=new File(getFilesDir(),id);
    if(!dir.mkdir())throw new IOException();
+   if(a.length()==5){
+    byte[] sound=android.util.Base64.decode(a.getString(4),0);
+    if(sound.length<48||sound.length>256000||sound[0]!='O'||sound[1]!='g'||sound[2]!='g'||sound[3]!='S')throw new IOException();
+    try(FileOutputStream out=new FileOutputStream(new File(dir,"sound.opus"))){out.write(sound);}
+   }
    for(int i=0;i<4;i++){
     byte[] bytes=android.util.Base64.decode(a.getString(i),0);
     try(FileOutputStream out=new FileOutputStream(new File(dir,i==3?"tray.png":i+".webp"))){out.write(bytes);}
@@ -99,7 +104,8 @@ public class Main extends Activity {
    String key=path.get(0);
    if(key.equals("stickers")){
     MatrixCursor rows=new MatrixCursor(new String[]{"sticker_file_name","sticker_emoji","sticker_accessibility_text","sticker_sound_file_name"});
-    for(int i=0;i<3;i++)rows.addRow(new Object[]{i+".webp","😊","Sticker "+(i+1),null});
+    boolean audio=path.size()==2&&path.get(1).matches("[af][0-9]+")&&new File(new File(getContext().getFilesDir(),path.get(1)),"sound.opus").isFile();
+    for(int i=0;i<3;i++)rows.addRow(new Object[]{i+".webp","😊","Sticker "+(i+1),i==0&&audio?"sound.opus":null});
     return rows;
    }
    if(!key.equals("metadata"))return null;
@@ -113,10 +119,11 @@ public class Main extends Activity {
   }
   public ParcelFileDescriptor openFile(Uri u,String mode)throws FileNotFoundException{
    List<String> p=u.getPathSegments();
-   if(p.size()!=3||!p.get(0).equals("stickers_asset")||!p.get(1).matches("[af][0-9]+")||!Arrays.asList("0.webp","1.webp","2.webp","tray.png").contains(p.get(2)))throw new FileNotFoundException();
+   if(p.size()!=3||!p.get(0).equals("stickers_asset")||!p.get(1).matches("[af][0-9]+")||!Arrays.asList("0.webp","1.webp","2.webp","tray.png","sound.opus").contains(p.get(2)))throw new FileNotFoundException();
    return ParcelFileDescriptor.open(new File(new File(getContext().getFilesDir(),p.get(1)),p.get(2)),ParcelFileDescriptor.MODE_READ_ONLY);
   }
   public String getType(Uri u){
+   if(u.getPath().endsWith("/sound.opus"))return "audio/ogg";
    if(u.getPath().startsWith("/stickers_asset/"))return u.getPath().endsWith(".png")?"image/png":"image/webp";
    return "vnd.android.cursor."+(u.getPath().startsWith("/metadata/")?"item":"dir")+"/vnd."+AUTH+"."+u.getPathSegments().get(0);
   }

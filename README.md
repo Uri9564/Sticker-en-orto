@@ -1,4 +1,6 @@
 # Stickerito
+ 
+Versión 1.2 para Android. Activá Incluir sonido y probá el resultado antes de agregar el paquete. Los videos pueden usar su audio original. También se puede elegir un archivo de audio, ajustar el inicio y recortar hasta 10 segundos. El sonido se guarda solo para el sticker personal, en Ogg Opus mono de 48 kHz. Requiere WebView actualizado con WebCodecs y WhatsApp Android 2.26.48.10 o posterior. Las versiones anteriores pueden importar el sticker en silencio.
 
 App personal para Android 8 o posterior, sin publicidad ni PC. Elegí una imagen, un GIF o un video, o pegá un enlace de X. Confirmá el paquete en WhatsApp o WhatsApp Business. Incluye tu sticker y dos extras del mismo tipo. Cada exportación crea un paquete independiente.
 
